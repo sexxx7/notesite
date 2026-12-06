@@ -28,6 +28,9 @@ def local_run(cmd, cwd):
         sys.exit("失败：%s" % cmd)
 
 # ---------- 1. 重建内容与部署版 ----------
+# v2.7：先同步媒体资产（静态图转 WebP / GIF 保动画 / 视频原样），
+# 再构建内容（需要读取图片尺寸），最后生成部署版。
+local_run([sys.executable, os.path.join(PROTO, "_convert_images.py")], PROTO)
 local_run([sys.executable, os.path.join(PROTO, "_build_content.py")], PROTO)
 local_run([sys.executable, os.path.join(PROTO, "_make_deploy.py")],  PROTO)
 

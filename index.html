@@ -211,6 +211,14 @@ html[data-theme="dark"] mark.hl{background:linear-gradient(transparent 56%,#8a6b
 .embed{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:16px 0;cursor:zoom-in}
 .embed img{display:block;width:100%;height:auto;background:#fff}
 .embed .cap{padding:6px 12px;font-size:11px;color:var(--muted);border-top:1px solid var(--line)}
+/* v2.7 媒体嵌入：视频 / GIF 动图（性能优先：屏幕外不加载 / 不解码动画） */
+.mediaEmb{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:16px 0;
+ background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.mediaEmb.inlineEmb{display:inline-block;max-width:100%;vertical-align:middle}
+.mediaEmb.videoEmb video{display:block;width:100%;height:auto;max-height:70vh;background:#000;object-fit:contain}
+.mediaEmb.gifEmb img{display:block;width:100%;height:auto;background:#fff}
+/* 屏幕外的 gif 用占位背景，进入视口再换真 src（lazyGif） */
+.mediaEmb.gifEmb[data-pending="1"]{aspect-ratio:16/9;background:color-mix(in srgb,var(--muted) 10%,transparent)}
 .wikilink{background:var(--accent-weak);padding:1px 6px;border-radius:5px;cursor:pointer}
 .codewrap{position:relative;margin:18px 0;background:#1d2128;border-radius:12px;overflow:hidden}
 .codewrap .lang{position:absolute;top:7px;left:13px;color:#8b97a5;font-size:10.5px;text-transform:uppercase}
@@ -2148,6 +2156,7 @@ function renderNote(n,head){
  Array.prototype.slice.call(document.querySelectorAll('#tree li:not(.grp)')).forEach(function(x){
   if(x.textContent===n)x.classList.add('active')});
  decorateArticle();
+ if(window.observeMedia)observeMedia();
  initCodeHandles();
  initFoldHeadings();
  pagerHeads=Array.prototype.slice.call(art.querySelectorAll('h1[id],h2[id]'));
@@ -2585,6 +2594,58 @@ window.flipNote=function(step){
 })();
 function observeReveal(){var els=document.querySelectorAll('.reveal:not(.in)');if(!('IntersectionObserver' in window)){els.forEach(function(e){e.classList.add('in')});return}
  var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target)}})},{rootMargin:'0px 0px -40px 0px',threshold:.06});els.forEach(function(e){io.observe(e)})}
+/* v2.7 媒体懒加载与性能：
+   video：preload=none，进入视口（提前 300px）才塞 src，同时暂停其它视频——
+          长篇笔记里几十个视频也不会一次性拉流；滚动离开视口自动暂停释放解码。
+   gif：屏幕外不挂真 src（占位），进入视口才加载并播放；离开视口 src 置空停掉动画解码。
+   没有 IntersectionObserver 时降级为全部立即加载（功能优先）。 */
+var _mediaIO=null;
+function observeMedia(){
+ var vids=document.querySelectorAll('#article [data-lazy-video],#viewRead [data-lazy-video]');
+ var gifs=document.querySelectorAll('#article [data-lazy-gif],#viewRead [data-lazy-gif]');
+ var all=[].slice.call(vids).concat([].slice.call(gifs));
+ if(!all.length)return;
+ if(_mediaIO)_mediaIO.disconnect();
+ if(!('IntersectionObserver' in window)){
+  all.forEach(function(el){loadMedia(el,true)});return;
+ }
+ _mediaIO=new IntersectionObserver(function(es){es.forEach(function(en){
+  var el=en.target;
+  if(en.isIntersecting)loadMedia(el,true);
+  else{
+   var v=el.querySelector('video');
+   if(v&&!v.paused){try{v.pause()}catch(e){}}
+   if(el.hasAttribute('data-lazy-gif')){
+    var img=el.querySelector('img');
+    /* 只停掉屏幕外的动画解码：保留 src 但换静态首帧（canvas 抓一次），
+       避免反复 removeAttribute 导致回来时重新下载整个 gif */
+    if(img&&img.complete&&img.naturalWidth&&!img.dataset.still){
+     try{var cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;
+      cv.getContext('2d').drawImage(img,0,0);img.dataset.still=cv.toDataURL('image/png')}catch(e){}
+    }
+    if(img&&img.dataset.still&&!img.dataset.pausedSrc){img.dataset.pausedSrc=img.src;img.src=img.dataset.still;el.dataset.pending='1'}
+   }
+  }
+ })},{rootMargin:'300px 0px',threshold:0});
+ all.forEach(function(el){_mediaIO.observe(el)});
+}
+function loadMedia(el,on){
+ if(el.hasAttribute('data-lazy-video')){
+  var v=el.querySelector('video');if(!v)return;
+  if(on){if(!v.src){v.src=el.dataset.src;
+    /* 同时只播一个：本视频开始播放时暂停其它正在播的 */
+    v.addEventListener('play',function(){
+     document.querySelectorAll('#article video,#viewRead video').forEach(function(o){if(o!==v&&!o.paused){try{o.pause()}catch(e){}}});
+    },{once:true})}}
+  else{try{v.pause()}catch(e){}}
+ }else if(el.hasAttribute('data-lazy-gif')){
+  var img=el.querySelector('img');if(!img)return;
+  if(on){
+   if(img.dataset.pausedSrc){img.src=img.dataset.pausedSrc;img.dataset.pausedSrc='';el.dataset.pending='0'}
+   else if(!img.src&&img.dataset.gifSrc){img.src=img.dataset.gifSrc;el.dataset.pending='0'}
+  }
+ }
+}
 (function(){var b=document.getElementById('boot'),done=function(){b.classList.add('gone');setTimeout(function(){if(b.parentNode)b.remove()},600)};
  var start=function(){setTimeout(done,120)};
  if(document.readyState!=='loading')start();else document.addEventListener('DOMContentLoaded',start,{once:true});
@@ -2647,7 +2708,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.6.3 · 2026-12-06 · 导轨统一+间距加宽（消除少分割线） · shenqiqi.com';
+var BUILD='v2.7 · 2026-12-06 · 视频/动图支持+懒加载性能优化+笔记同步 · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
