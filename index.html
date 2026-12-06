@@ -1116,7 +1116,16 @@ html[data-theme="dark"] .profileCard .avatar{border-color:rgba(235,225,245,.85);
  box-shadow:0 6px 20px rgba(0,0,0,.34),0 0 0 7px color-mix(in srgb,var(--accent) 22%,transparent)}
 .profileCard .name{margin-top:13px;font-size:18px;font-weight:600;letter-spacing:.1em;color:var(--text)}
 .profileCard .sign{margin-top:6px;font-size:12.5px;letter-spacing:.05em;color:var(--accent)}
-.profileCard .bio{margin:13px 0 6px;font-size:12.5px;line-height:2.05;color:var(--muted);text-align:center}
+.profileCard .bio{margin:15px 0 0;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));
+ font-size:12.5px;line-height:2.05;color:var(--muted);text-align:center}
+/* 编辑态：bio 不套灰底文本框，只保留极淡提示，避免同一段文案看起来像重复两遍 */
+body[data-edit="web"] .profileCard .bio[contenteditable="true"]{background:transparent!important;
+ box-shadow:none!important;padding:4px 7px 0!important;margin:11px -7px 0!important;
+ border-top:1px solid color-mix(in srgb,var(--accent) 22%,var(--line))}
+body[data-edit="web"] .profileCard .bio[contenteditable="true"]:hover,
+body[data-edit="web"] .profileCard .bio[contenteditable="true"]:focus{
+ background:color-mix(in srgb,var(--accent) 3%,transparent)!important;
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)!important}
 .profileCard .links{margin-top:15px;padding-top:13px;border-top:.5px solid var(--line);
  font-size:11.5px;color:var(--muted);display:flex;justify-content:center;gap:14px}
 .profileCard .links span{cursor:pointer;transition:.2s var(--ease)}
@@ -1811,8 +1820,11 @@ function loadState(){
  /* v2.1 迁移：正式上线日为 2026-12-06，修正老配置里的 2023 站龄与占位统计；
     同时清掉会错位复用到新面板结构的旧按钮文本键（必须在 BUILTIN 合并前执行，
     否则内置配置的 migVer 会提前满足守卫导致迁移被跳过） */
- if(String(state.migVer||'')!=='2.6'){
+ if(String(state.migVer||'')!=='2.6.2'){
   state.site=state.site||{};
+  /* v2.6.2：签名被误填成长文案（紫色一片）导致和 bio 重复两遍。
+     签名归签名、文案只在 bio 出现一次；这是一次性迁移，只冲掉这两处，别的不动 */
+  if(/你好呀朋友|欢迎你来到小七/.test(String(state.site.profileSign||'')))state.site.profileSign='笔记即作品 · 保持好奇，持续更新';
   if(typeof state.site.infoBorn==='string'&&state.site.infoBorn.indexOf('2023')>=0)state.site.infoBorn='本站始建于 2026 年 12 月 06 日';
   if(/12,345/.test(String(state.site.statPv||'')))state.site.statPv='…';
   if(/^678$|,678/.test(String(state.site.statUv||'')))state.site.statUv='…';
@@ -1824,7 +1836,7 @@ function loadState(){
   state.site.profileBio='你好呀朋友(◍•ᴗ•◍)ﾉ♡<br>欢迎你来到小七的博客<br>这里记录了我从九月份起的游戏开发学习笔记，暂时就学了这些啦~<br>网站还在努力建设中<br>后续会营业更多好玩有趣的功能~<br>欢迎给我留言反馈哦(๑•̀ㅂ•́)و✧';
   delete state.site.statLink1;delete state.site.statLink2;
   Object.keys(state.ui.texts||{}).forEach(function(k){if(k.indexOf('statLink')===0)delete state.ui.texts[k]});
-  state.migVer='2.6';
+  state.migVer='2.6.2';
  }
  var b=window.BUILTIN_STATE;
  if(b&&b.state&&(state.ver||1)<=(b.version||0)){
@@ -2637,7 +2649,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.6.1 · 2026-12-06 · 卡片文案定稿+面板关闭修复+Obsidian三级bullet+笔记更新 · shenqiqi.com';
+var BUILD='v2.6.2 · 2026-12-06 · 卡片去重+分割线+去文本框观感 · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
