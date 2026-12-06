@@ -175,11 +175,13 @@ html[data-theme="dark"] .article b,html[data-theme="dark"] .article strong{color
 /* ===== Obsidian 风格排版：缩进导轨 + 舒适行距 + 层级间距 ===== */
 .article ul,.article ol{padding-left:26px;margin:0 0 14px}
 .article li{margin:3px 0}
-/* 嵌套列表左侧的缩进导轨（Obsidian 阅读视图的 indentation guide） */
+/* 嵌套列表左侧的缩进导轨（Obsidian 阅读视图的 indentation guide）：
+   导轨用 ::before 画在嵌套列表自己的 padding 区内，盒子绝不向左越界 —— 任何容器任何屏宽都不裁切文字 */
 .article li>ul.mdlist,.article li>ol.mdlist,
-.article li>ul,.article li>ol{margin:5px 0 5px -8px;padding-left:26px;
- border-left:1px solid color-mix(in srgb,var(--accent) 32%,var(--line))}
-.article .mdlist li>ul:hover,.article .mdlist li>ol:hover{border-left-color:var(--accent)}
+.article li>ul,.article li>ol{margin:5px 0;padding-left:26px;position:relative}
+.article li>ul::before,.article li>ol::before{content:"";position:absolute;left:10px;top:7px;bottom:7px;width:1px;
+ border-radius:1px;background:color-mix(in srgb,var(--accent) 32%,var(--line));pointer-events:none}
+.article .mdlist li>ul:hover::before,.article .mdlist li>ol:hover::before{background:color-mix(in srgb,var(--accent) 55%,var(--line))}
 /* 正文行距贴近 Obsidian：1.75，段落间距更清楚 */
 .article p{margin:0 0 1em;line-height:1.78}
 .article h1,.article h2{margin-top:1.5em;margin-bottom:.6em}
@@ -1451,6 +1453,60 @@ html[data-view="read"] .sidebar.closed{transform:translateX(calc(-1 * (var(--sid
 .article ul.mdlist:has(> li.titem):hover,.article ul.mdlist:hover{
  border-left-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 
+/* ==================== 留言板（v2.3，参考 crowya 留言板） ==================== */
+html[data-view="msg"] body::before{opacity:1}
+.msgWrap{max-width:880px;margin:0 auto;padding:calc(var(--topbar-h) + 26px) 20px 110px}
+.msgHead{border-radius:var(--radius);padding:26px 30px 22px;margin-bottom:16px}
+.msgHead h1{margin:0 0 6px;font-size:26px}
+.msgHead p{margin:0;color:var(--muted);font-size:13.5px}
+.msgForm{border-radius:var(--radius);padding:20px 22px;margin-bottom:22px}
+.msgForm textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;border:.5px solid var(--line);
+ border-radius:14px;background:color-mix(in srgb,var(--muted) 6%,transparent);color:var(--text);
+ padding:12px 14px;font:inherit;line-height:1.7;outline:none;transition:border-color .2s}
+.msgForm textarea:focus{border-color:var(--accent)}
+.emoRow{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.emoRow button{border:0;background:transparent;color:var(--muted);font-size:12.5px;padding:4px 8px;border-radius:999px;cursor:pointer;transition:.18s}
+.emoRow button:hover{background:var(--accent-weak);color:var(--accent)}
+.formRow{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px;margin-top:10px}
+.formRow input{border:.5px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--muted) 6%,transparent);
+ color:var(--text);padding:9px 12px;font-size:13px;outline:none;min-width:0;transition:border-color .2s}
+.formRow input:focus{border-color:var(--accent)}
+.formRow2{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.capChip{font-size:13px;letter-spacing:1px;color:var(--accent);background:var(--accent-weak);
+ border-radius:10px;padding:8px 12px;cursor:pointer;user-select:none;font-weight:600}
+#msgCaptchaA{width:76px;border:.5px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--muted) 6%,transparent);
+ color:var(--text);padding:8px 10px;font-size:13px;outline:none}
+.avaPrev{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--line)}
+#msgSubmit{margin-left:auto;padding:9px 20px;border-radius:999px;font-size:13.5px}
+.replyChip{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12.5px;color:var(--accent);
+ background:var(--accent-weak);border-radius:10px;padding:6px 10px;width:fit-content}
+.replyChip button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;padding:0 2px}
+.msgCmt{border-radius:var(--radius);padding:16px 20px;margin-bottom:14px;display:flex;gap:12px}
+.msgCmt .ava{width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover;background:var(--accent-weak)}
+.msgCmt .ava.initial{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px}
+.msgCmt .msgMain{min-width:0;flex:1}
+.msgCmt .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.msgCmt .nm{font-weight:700;color:var(--text)}
+.msgCmt .nm a{color:inherit;border-bottom:1px dashed var(--muted);text-decoration:none}
+.msgCmt .badge{font-size:10.5px;color:#fff;background:var(--accent);border-radius:6px;padding:1.5px 7px}
+.msgCmt .ua,.msgCmt .tm{font-size:11.5px;color:var(--muted)}
+.msgCmt .fl{font-size:11.5px;color:var(--muted);margin-left:auto}
+.msgCmt .rto{font-size:11.5px;color:var(--accent);background:var(--accent-weak);border-radius:6px;padding:1px 7px}
+.msgCmt .ct{margin:8px 0 0;line-height:1.75;font-size:14px;color:var(--text);white-space:pre-wrap;word-break:break-word}
+.msgCmt .ct.clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.msgCmt .fold{border:0;background:transparent;color:var(--accent);font-size:12px;cursor:pointer;padding:0;margin-top:6px}
+.msgCmt .act{display:flex;align-items:center;gap:4px;margin-top:10px}
+.msgCmt .act button{border:0;background:transparent;color:var(--muted);font-size:12.5px;cursor:pointer;
+ display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;transition:.18s}
+.msgCmt .act button:hover{background:var(--accent-weak);color:var(--accent)}
+.msgCmt .act button.mine{color:#e2557e}
+.msgReplies{margin-top:12px;margin-left:34px;padding-left:14px;border-left:1px solid color-mix(in srgb,var(--accent) 26%,var(--line))}
+.msgReplies .msgCmt{padding:12px 14px;margin-bottom:10px;border-radius:18px}
+.msgReplies .ava{width:32px;height:32px}
+.msgReplies .ava.initial{font-size:13px}
+.msgEmpty{text-align:center;color:var(--muted);font-size:13px;padding:36px 0}
+@media (max-width:760px){.formRow{grid-template-columns:1fr}.msgReplies{margin-left:16px}}
+
 /* --- 建设中弹窗：正中轻卡片 --- */
 .soonBox{display:flex;flex-direction:column;align-items:center;gap:12px;
  padding:30px 46px 26px;text-align:center}
@@ -1482,6 +1538,7 @@ html[data-view="read"] .sidebar.closed{transform:translateX(calc(-1 * (var(--sid
     <button id="navHome" class="on" onclick="setView('home')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V21h-5.5v-5.5h-7V21H3z"/></svg><span class="t">首页</span></button>
     <button id="navRead" onclick="setView('read')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h6a4 4 0 014 4V20a3 3 0 00-3-2.5H2z"/><path d="M22 4.5h-6a4 4 0 00-4 4V20a3 3 0 013-2.5h7z"/></svg><span class="t">笔记</span></button>
     <button onclick="openNotePanel()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4.5" rx="1.2"/><path d="M5 8.5V20h14V8.5"/><path d="M10 12.5h4"/></svg><span class="t">归档</span></button>
+    <button id="navMsg" onclick="setView('msg')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="t">留言</span></button>
     <button onclick="comingSoon()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a5 5 0 007.4.6l2.8-2.8a5 5 0 00-7.1-7.1L11.4 5.9"/><path d="M14 10.5a5 5 0 00-7.4-.6l-2.8 2.8a5 5 0 007.1 7.1l1.7-1.7"/></svg><span class="t">友人帐</span></button>
     <button onclick="comingSoon()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span class="t">关于</span></button>
   </nav>
@@ -1621,6 +1678,32 @@ add:
   </div>
 </div>
 </main>
+
+<div id="viewMsg" class="hidden">
+  <div class="msgWrap">
+    <header class="msgHead glass">
+      <h1>留言板</h1>
+      <p>有什么想说的、想问的、想唠的，都留在这里吧 (◍•ᴗ•◍)ﾉ♡</p>
+    </header>
+    <section class="msgForm glass" id="msgFormCard">
+      <div class="replyChip hidden" id="msgReplyChip"><span id="msgReplyName"></span><button onclick="cancelMsgReply()" title="取消回复">×</button></div>
+      <textarea id="msgContent" rows="4" maxlength="1000" placeholder="写下你的留言…（支持颜文字）"></textarea>
+      <div class="emoRow" id="msgEmo"></div>
+      <div class="formRow">
+        <input id="msgName" maxlength="24" placeholder="昵称">
+        <input id="msgContact" maxlength="60" placeholder="邮箱 / QQ 号（选填，QQ 号自动配头像）">
+        <input id="msgSite" maxlength="120" placeholder="网站（选填）">
+      </div>
+      <div class="formRow2">
+        <span class="capChip" id="msgCaptchaQ" onclick="refreshMsgCaptcha()" title="点击换一个">…</span>
+        <input id="msgCaptchaA" maxlength="4" placeholder="答案" autocomplete="off">
+        <img id="msgAvaPrev" class="avaPrev hidden" alt="头像预览" referrerpolicy="no-referrer">
+        <button class="chip primary" id="msgSubmit" onclick="submitMsg()">发送留言</button>
+      </div>
+    </section>
+    <div class="msgList" id="msgList"><div class="msgEmpty">留言加载中…</div></div>
+  </div>
+</div>
 
 <div class="lightbox" id="lightbox" title="点击任意处关闭">
   <img src="" alt="预览">
@@ -2275,8 +2358,8 @@ function setView(v){
  if(editMode==='web')return;
  if(v===curView){window.scrollTo({top:0,behavior:'smooth'});return}
  if(viewBusy)return;viewBusy=true;
- var home=document.getElementById('viewHome'),read=document.getElementById('viewRead');
- var old=(curView==='home')?home:read,next=(v==='home')?home:read;
+ var vmap={home:'viewHome',read:'viewRead',msg:'viewMsg'};
+ var old=document.getElementById(vmap[curView]||'viewHome'),next=document.getElementById(vmap[v]||'viewRead');
  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  var dur=reduced?0:200;
  /* 关键：容器不做 transform 动画——transform 会创建 containing block，
@@ -2294,6 +2377,8 @@ function setView(v){
    setTimeout(function(){read.classList.remove('enterRead')},1100)}
   document.getElementById('navHome').classList.toggle('on',v==='home');
   document.getElementById('navRead').classList.toggle('on',v==='read');
+  document.getElementById('navMsg').classList.toggle('on',v==='msg');
+  if(v==='msg'&&window.loadMsgs)loadMsgs();
   window.scrollTo(0,0);
   if(window.__pagerSync)setTimeout(window.__pagerSync,420);
   if(window.__pageTocSync)setTimeout(window.__pageTocSync,420);
@@ -2521,7 +2606,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.2 · 2026-12-06 · 设置精简+猫猫 · shenqiqi.com';
+var BUILD='v2.3 · 2026-12-06 · 留言板+导轨重构+猫条精简 · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
@@ -2566,6 +2651,133 @@ if(!auto4k())document.getElementById('qualityChk').checked=false;applyAll();buil
  if(target)renderNote(target,hit?hit.h:null);
 })();
 booting=false;
+
+/* ==================== 留言板（v2.3） ==================== */
+var msgToken='',msgParent=null,myLikes={};
+try{myLikes=JSON.parse(localStorage.getItem('msg_likes')||'{}')}catch(e){myLikes={}}
+function refreshMsgCaptcha(){
+ fetch('/api/msg/captcha',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  msgToken=j.token;document.getElementById('msgCaptchaQ').textContent=j.q+' =';
+ }).catch(function(){document.getElementById('msgCaptchaQ').textContent='…'})
+}
+function cancelMsgReply(){msgParent=null;document.getElementById('msgReplyChip').classList.add('hidden')}
+function startMsgReply(id,name){
+ msgParent=id;document.getElementById('msgReplyName').textContent='回复 @'+name;
+ document.getElementById('msgReplyChip').classList.remove('hidden');
+ document.getElementById('msgContent').focus();
+}
+function msgAvaURL(qq){return qq?'https://q1.qlogo.cn/g?b=qq&nk='+encodeURIComponent(qq)+'&s=100':''}
+function msgTimeStr(t){
+ var d=new Date(t*1000),s=Math.floor((Date.now()-t*1000)/1000),p=function(x){return x<10?'0'+x:x};
+ var abs=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+ var rel;
+ if(s<60)rel='刚刚';else if(s<3600)rel=Math.floor(s/60)+' 分钟前';else if(s<86400)rel=Math.floor(s/3600)+' 小时前';
+ else if(s<2592000)rel=Math.floor(s/86400)+' 天前';else if(s<31536000)rel=Math.floor(s/2592000)+' 个月前';
+ else rel=Math.floor(s/31536000)+' 年前';
+ return {abs:abs,rel:rel};
+}
+function msgHue(name){var h=0;for(var i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))>>>0;return h%360}
+function buildMsgCmt(n,isReply){
+ var el=document.createElement('div');el.className='msgCmt glass';el.id='msgcmt'+n.id;
+ var ava;
+ if(n.qq){ava=document.createElement('img');ava.className='ava';ava.src=msgAvaURL(n.qq);
+  ava.loading='lazy';ava.referrerPolicy='no-referrer';
+  ava.onerror=function(){var sp=document.createElement('span');sp.className='ava initial';
+   sp.style.background='hsl('+msgHue(n.name)+' 62% 88%)';sp.style.color='hsl('+msgHue(n.name)+' 55% 38%)';
+   sp.textContent=n.name.slice(0,1).toUpperCase();ava.replaceWith(sp)}}
+ else{ava=document.createElement('span');ava.className='ava initial';
+  ava.style.background='hsl('+msgHue(n.name)+' 62% 88%)';ava.style.color='hsl('+msgHue(n.name)+' 55% 38%)';
+  ava.textContent=n.name.slice(0,1).toUpperCase()}
+ var main=document.createElement('div');main.className='msgMain';
+ var hd=document.createElement('div');hd.className='hd';
+ var nm=document.createElement('span');nm.className='nm';
+ if(n.site){var a=document.createElement('a');a.href=n.site;a.target='_blank';a.rel='nofollow noopener';a.textContent=n.name;nm.appendChild(a)}
+ else nm.textContent=n.name;
+ hd.appendChild(nm);
+ if(n.owner){var bg=document.createElement('span');bg.className='badge';bg.textContent='博主';hd.appendChild(bg)}
+ if(n.rname&&!isReply){var rt=document.createElement('span');rt.className='rto';rt.textContent='回复 @'+n.rname;hd.appendChild(rt)}
+ var ua=document.createElement('span');ua.className='ua';ua.textContent=n.ua.os+' · '+n.ua.br;hd.appendChild(ua);
+ var tm=msgTimeStr(n.time);
+ var tmsp=document.createElement('span');tmsp.className='tm';tmsp.textContent=tm.rel;tmsp.title=tm.abs;hd.appendChild(tmsp);
+ var fl=document.createElement('span');fl.className='fl';fl.textContent='#'+n.floor;hd.appendChild(fl);
+ var ct=document.createElement('div');ct.className='ct';ct.textContent=n.content; /* textContent 天然防 XSS */
+ main.appendChild(hd);
+ if(n.content.length>400){ct.classList.add('clamp');main.appendChild(ct);
+  var fb=document.createElement('button');fb.className='fold';fb.textContent='展开全文';
+  fb.onclick=function(){var cl=ct.classList.toggle('clamp');fb.textContent=cl?'展开全文':'收起'};
+  main.appendChild(fb);
+ }else main.appendChild(ct);
+ var act=document.createElement('div');act.className='act';
+ var lk=document.createElement('button');
+ lk.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="'+(myLikes[n.id]?'currentColor':'none')+'" stroke="currentColor" stroke-width="2"><path d="M12 21s-7.5-4.7-10-9.3C.6 8.6 2.6 4.5 6.7 4.5c2.3 0 4 1.3 5.3 3 1.3-1.7 3-3 5.3-3 4.1 0 6.1 4.1 4.7 7.2C19.5 16.3 12 21 12 21z"/></svg><span>'+n.likes+'</span>';
+ if(myLikes[n.id])lk.classList.add('mine');
+ lk.onclick=function(){toggleMsgLike(n.id,lk)};
+ act.appendChild(lk);
+ if(!isReply){var rp=document.createElement('button');rp.textContent='回复';rp.onclick=function(){startMsgReply(n.id,n.name)};act.appendChild(rp)}
+ main.appendChild(act);
+ if(n.replies&&n.replies.length){
+  var rpWrap=document.createElement('div');rpWrap.className='msgReplies';
+  n.replies.forEach(function(r){rpWrap.appendChild(buildMsgCmt(r,true))});
+  main.appendChild(rpWrap);
+ }
+ el.appendChild(ava);el.appendChild(main);
+ return el;
+}
+function toggleMsgLike(id,btn){
+ fetch('/api/msg/like',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})})
+ .then(function(r){return r.json()}).then(function(j){
+  if(!j.ok){toast(j.err||'操作失败');return}
+  if(j.act==='liked')myLikes[id]=1;else delete myLikes[id];
+  try{localStorage.setItem('msg_likes',JSON.stringify(myLikes))}catch(e){}
+  btn.classList.toggle('mine',j.act==='liked');
+  btn.querySelector('span').textContent=j.likes;
+  btn.querySelector('svg').setAttribute('fill',j.act==='liked'?'currentColor':'none');
+ }).catch(function(){toast('点赞失败，稍后再试')})
+}
+function loadMsgs(){
+ var list=document.getElementById('msgList');if(!list)return;
+ fetch('/api/msg/list',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  if(!j.ok)throw 0;
+  list.innerHTML='';
+  if(!j.total){list.innerHTML='<div class="msgEmpty">还没有留言，来做第一个吧～</div>';return}
+  j.list.forEach(function(n){list.appendChild(buildMsgCmt(n,false))});
+ }).catch(function(){list.innerHTML='<div class="msgEmpty">留言加载失败，刷新页面试试</div>'})
+}
+function submitMsg(){
+ var content=document.getElementById('msgContent').value.trim();
+ if(!content){toast('先写点什么吧～');return}
+ var btn=document.getElementById('msgSubmit');btn.disabled=true;btn.textContent='发送中…';
+ fetch('/api/msg/post',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({name:document.getElementById('msgName').value.trim(),
+   contact:document.getElementById('msgContact').value.trim(),
+   site:document.getElementById('msgSite').value.trim(),
+   content:content,parent:msgParent,token:msgToken,answer:document.getElementById('msgCaptchaA').value.trim()})})
+ .then(function(r){return r.json().then(function(j){j._code=r.status;return j})})
+ .then(function(j){
+  btn.disabled=false;btn.textContent='发送留言';
+  if(!j.ok){toast(j.err||('发送失败 '+j._code));refreshMsgCaptcha();return}
+  toast('留言成功！(≧∇≦)ﾉ');
+  document.getElementById('msgContent').value='';
+  document.getElementById('msgCaptchaA').value='';
+  cancelMsgReply();
+  refreshMsgCaptcha();loadMsgs();
+ }).catch(function(){btn.disabled=false;btn.textContent='发送留言';toast('网络异常，稍后再试')})
+}
+/* QQ 号即时预览头像 */
+document.getElementById('msgContact').addEventListener('input',function(){
+ var v=this.value.trim(),pv=document.getElementById('msgAvaPrev');
+ if(/^\d{5,12}$/.test(v)){pv.src=msgAvaURL(v);pv.classList.remove('hidden');
+  pv.onerror=function(){pv.classList.add('hidden')}}
+ else pv.classList.add('hidden');
+});
+/* 颜文字包（Argon 风格精选） */
+(function(){
+ var emo=['(◍•ᴗ•◍)ﾉ♡','(๑•́ ₃ •̀๑)','|´・ω・)`','(｡•́︿•̀｡)','ヾ(≧▽≦*)o','(＾▽＾)','(o°ω°o)','T^T','QAQ','23333','(≧∇≦)ﾉ','Σ(っ °Д °;)っ','(¬_¬)','ᕕ( ᐛ )ᕗ','(๑•̀ㅂ•́)و✧','(=・ω・=)'];
+ var box=document.getElementById('msgEmo');
+ emo.forEach(function(e){var b=document.createElement('button');b.type='button';b.textContent=e;
+  b.onclick=function(){var t=document.getElementById('msgContent');t.value+=e;t.focus()};box.appendChild(b)});
+})();
+refreshMsgCaptcha();
 
 /* ===== 打字机：与 blog.saop.cc 同款 Typed.js 机制 =====
    startDelay 300 / typeSpeed 150 / backSpeed 50 / backDelay 700 / loop，
@@ -2656,16 +2868,9 @@ var L2D_CFG={
 };
 var l2dReady=false;
 
-/* 官方 7 项之外，补齐参考站同款音乐 / 回首页 / 模型库 / 隐藏 */
+/* v2.3：官方工具条已含全部功能，仅保留左侧竖排「看板娘」标签 */
 function toggleMusic(){var m=document.getElementById('musicPanel');if(m)m.classList.toggle('on')}
 function l2dExtraTools(){
- var t=document.getElementById('waifu-tool');if(!t||t.querySelector('.waifu-extra'))return;
- [['♫','音乐播放器',function(){toggleMusic()}],
-  ['⌂','返回首页',function(){setView('home')}],
-  ['♡','设置',function(){togglePanel('design')}],
-  ['×','隐藏看板娘',function(){var t=document.querySelector('#waifu-tool .fa-times');if(t)t.click()}]]
- .forEach(function(x){var b=document.createElement('span');b.className='waifu-extra';b.title=x[1];
-   b.textContent=x[0];b.onclick=x[2];t.appendChild(b)});
  /* 参考站：左侧竖排标签「看板娘」（l2d 模式下隐藏，仅 SVG 兜底场景可见） */
  if(!document.getElementById('waifuTagLive')){
   var tag=document.createElement('button');tag.id='waifuTagLive';tag.className='waifuTag';
