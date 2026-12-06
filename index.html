@@ -2695,7 +2695,7 @@ function buildMsgCmt(n,isReply){
  else nm.textContent=n.name;
  hd.appendChild(nm);
  if(n.owner){var bg=document.createElement('span');bg.className='badge';bg.textContent='博主';hd.appendChild(bg)}
- if(n.rname&&!isReply){var rt=document.createElement('span');rt.className='rto';rt.textContent='回复 @'+n.rname;hd.appendChild(rt)}
+ if(n.rname){var rt=document.createElement('span');rt.className='rto';rt.textContent='回复 @'+n.rname;hd.appendChild(rt)}
  var ua=document.createElement('span');ua.className='ua';ua.textContent=n.ua.os+' · '+n.ua.br;hd.appendChild(ua);
  var tm=msgTimeStr(n.time);
  var tmsp=document.createElement('span');tmsp.className='tm';tmsp.textContent=tm.rel;tmsp.title=tm.abs;hd.appendChild(tmsp);
