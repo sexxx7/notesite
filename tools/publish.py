@@ -60,8 +60,9 @@ def sftp_walk(rdir):
     for d in dirs:
         yield from sftp_walk(d)
 
-def sync_dir(local_dir, remote_dir, delete=True):
-    """对比 size+mtime 增量上传；远端多余文件可选删除。永远跳过 .git。"""
+def sync_dir(local_dir, remote_dir, delete=True, skip_dirs=()):
+    """对比 size+mtime 增量上传；远端多余文件可选删除。永远跳过 .git。
+    skip_dirs：本地与远端同步忽略的目录名（如私有工具目录 tools/）。"""
     n_up = n_del = 0
     remote_seen = set()
     def ensure_dir(rdir):
@@ -69,8 +70,8 @@ def sync_dir(local_dir, remote_dir, delete=True):
         except IOError:
             sftp.mkdir(rdir)
     for dp, dns, fns in os.walk(local_dir):
-        # 跳过本地 .git
-        dns[:] = [d for d in dns if d != ".git"]
+        # 跳过本地 .git 与私有目录
+        dns[:] = [d for d in dns if d != ".git" and d not in skip_dirs]
         rel  = os.path.relpath(dp, local_dir).replace("\\", "/")
         rdir = remote_dir if rel == "." else posixpath.join(remote_dir, rel)
         ensure_dir(rdir)
@@ -91,8 +92,10 @@ def sync_dir(local_dir, remote_dir, delete=True):
             n_up += 1
     if delete:
         for dp, _dns, fns in sftp_walk(remote_dir):
-            # 跳过远端 .git（仓库元数据不参与内容同步）
+            # 跳过远端 .git（仓库元数据不参与内容同步）与 skip_dirs
             if "/.git" in dp or dp.endswith("/.git"):
+                continue
+            if posixpath.basename(dp) in skip_dirs:
                 continue
             for fn in fns:
                 rp = posixpath.join(dp, fn)
@@ -100,8 +103,9 @@ def sync_dir(local_dir, remote_dir, delete=True):
                     sftp.remove(rp); n_del += 1
         for dp, dns, _fns in sorted(sftp_walk(remote_dir), key=lambda t: -t[0].count("/")):
             if "/.git" in dp: continue
+            if posixpath.basename(dp) in skip_dirs: continue
             for dn in dns:
-                if dn == ".git": continue
+                if dn == ".git" or dn in skip_dirs: continue
                 rd = posixpath.join(dp, dn)
                 try:
                     if not sftp.listdir(rd): sftp.rmdir(rd)
@@ -109,7 +113,7 @@ def sync_dir(local_dir, remote_dir, delete=True):
     return n_up, n_del
 
 web = cfg["web_root"]
-up, dele = sync_dir(ROOT, web)
+up, dele = sync_dir(ROOT, web, skip_dirs={"tools"})
 print("线上更新：上传 %d 个文件，清理 %d 个" % (up, dele))
 
 # ---------- 4. 同步 git 仓库并推送 ----------
