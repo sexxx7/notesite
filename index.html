@@ -2632,7 +2632,10 @@ function observeMedia(){
 function loadMedia(el,on){
  if(el.hasAttribute('data-lazy-video')){
   var v=el.querySelector('video');if(!v)return;
-  if(on){if(!v.src){v.src=el.dataset.src;
+  if(on){if(!v.getAttribute('src')){
+    v.src=el.dataset.src;
+    /* preload=none 下必须显式 load() 才会真正发起请求，否则只有 src 属性不拉流 */
+    try{v.load()}catch(e){}
     /* 同时只播一个：本视频开始播放时暂停其它正在播的 */
     v.addEventListener('play',function(){
      document.querySelectorAll('#article video,#viewRead video').forEach(function(o){if(o!==v&&!o.paused){try{o.pause()}catch(e){}}});
