@@ -1145,7 +1145,7 @@ html[data-theme="dark"] .profileCard .avatar{border-color:rgba(235,225,245,.85);
 .profileCard .name{margin-top:13px;font-size:18px;font-weight:600;letter-spacing:.1em;color:var(--text)}
 .profileCard .sign{margin-top:6px;font-size:12.5px;letter-spacing:.05em;color:var(--accent)}
 .profileCard .bio{margin:15px 0 0;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));
- font-size:12.5px;line-height:2.05;color:var(--muted);text-align:center}
+ font-size:12.5px;line-height:2.05;color:var(--accent);text-align:center}
 /* 编辑态：bio 不套灰底文本框，只保留极淡提示，避免同一段文案看起来像重复两遍 */
 body[data-edit="web"] .profileCard .bio[contenteditable="true"]{background:transparent!important;
  box-shadow:none!important;padding:4px 7px 0!important;margin:11px -7px 0!important;
@@ -1635,7 +1635,6 @@ html[data-view="msg"] body::before{opacity:1}
         <div class="profileCard glass">
           <img class="avatar" src="assets/avatar.webp" alt="头像" draggable="false">
           <div class="name" data-site="profileName">深七七</div>
-          <div class="sign" data-site="profileSign">笔记即作品 · 保持好奇，持续更新</div>
           <p class="bio" data-site="profileBio">你好呀朋友(◍•ᴗ•◍)ﾉ♡<br>欢迎你来到小七的博客<br>这里记录了我从九月份起的游戏开发学习笔记，暂时就学了这些啦~<br>网站还在努力建设中<br>后续会营业更多好玩有趣的功能~<br>欢迎给我留言反馈哦(๑•̀ㅂ•́)و✧</p>
         </div>
         <div class="siteInfoCard glass">
@@ -2735,7 +2734,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.8 · 2026-12-06 · 续行缩进导轨对齐Obsidian · shenqiqi.com';
+var BUILD='v1.6 · 2026-12-06 13:30 · 导航居中+侧栏浮起内移+首级缩进导轨+建设中弹窗';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
