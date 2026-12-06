@@ -2173,7 +2173,7 @@ function renderNotes(){var host=document.getElementById('noteGroups');host.inner
 var currentNote='';
 /* renderNote：只负责把一篇笔记渲染进阅读区（不含视图切换）。
    启动时也会直接调用它，保证「初始打开的笔记页面」永远是正确的第一篇 / 哈希跳转篇 */
-function renderNote(n,head){
+function renderNote(n,head,silent){
  if(!window.NOTES_DATA||!NOTES_DATA[n]){return false}
  var art=document.getElementById('article');
  var meta=art.querySelector('.meta');
@@ -2198,8 +2198,10 @@ function renderNote(n,head){
  if(window.__buildPageToc)__buildPageToc();
  if(window.__pagerSync)setTimeout(window.__pagerSync,260);
  if(window.__pageTocSync)setTimeout(window.__pageTocSync,260);
- /* 地址栏同步为可分享链接：#note=<篇名>&h=<小节id>，刷新/直开都能落到同一页 */
- try{var hstr='#note='+encodeURIComponent(n)+(head?'&h='+encodeURIComponent(head):'');
+ /* 地址栏同步为可分享链接：#note=<篇名>&h=<小节id>，刷新/直开都能落到同一页。
+    silent=true 跳过 —— 启动时首页的静默预渲染不写哈希，
+    否则首页 URL 被污染成 #note=，刷新会被误判为「在笔记页」而自动进入（v3.5.3） */
+ if(!silent)try{var hstr='#note='+encodeURIComponent(n)+(head?'&h='+encodeURIComponent(head):'');
   if(location.hash!==hstr)history.replaceState(null,'',hstr)}catch(e){}
  /* 视图定位：只有在阅读页可见时才滚动（首页上打开时静默渲染，不抢滚动） */
  if(curView==='read')setTimeout(function(){
@@ -2543,6 +2545,13 @@ function setView(v){
   if(!reduced){next.style.transition='none';next.style.opacity='0';void next.offsetWidth;
    next.style.transition='opacity .34s var(--ease)';next.style.opacity='1';}
   curView=v;root.setAttribute('data-view',v);
+  /* v3.5.3 URL 哈希即视图事实源：带 #note= 刷新才进笔记页。
+     离开笔记页（回首页/留言）清哈希 → 首页刷新不再掉进笔记页；
+     进入笔记页且无哈希时补上当前篇 → 笔记页刷新保持在笔记页 */
+  try{
+   if(v!=='read'){if(location.hash)history.replaceState(null,'',location.pathname+location.search)}
+   else if(currentNote&&location.hash.indexOf('#note=')!==0)history.replaceState(null,'','#note='+encodeURIComponent(currentNote))
+  }catch(e){}
   if(v==='read'&&!reduced){var rv=document.getElementById('viewRead');rv.classList.remove('enterRead');void rv.offsetWidth;rv.classList.add('enterRead');
    setTimeout(function(){rv.classList.remove('enterRead')},1100)}
   document.getElementById('navHome').classList.toggle('on',v==='home');
@@ -2938,7 +2947,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v3.5.2 · 2026-12-07 · 壁纸流畅记忆(成功一次免试播/卡顿自动除名) · shenqiqi.com';
+var BUILD='v3.5.3 · 2026-12-07 · 刷新视图修正(#note哈希即事实源/首页刷新不再进笔记页) · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
@@ -2980,7 +2989,9 @@ if(!auto4k())document.getElementById('qualityChk').checked=false;applyAll();buil
   document.getElementById('navHome').classList.remove('on');
   document.getElementById('navRead').classList.add('on');
  }
- if(target)renderNote(target,hit?hit.h:null);
+ /* 无哈希（在首页）时 silent 预渲染：不写 #note= 哈希，刷新保持在首页；
+    带哈希进入时照常同步 URL（值相同，replaceState 为无操作） */
+ if(target)renderNote(target,hit?hit.h:null,!hit);
 })();
 booting=false;
 
