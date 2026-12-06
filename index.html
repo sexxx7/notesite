@@ -2339,12 +2339,13 @@ function wallEls(){
 }
 /* ===== v3.5 双状态壁纸：高质静态 或 全画质流畅视频 =====
    canplay 只代表能开始，不代表能持续流畅。所有入口统一经过隐形试播准入：
-   当前位置至少 6s 缓冲 + 连续 5s 无 waiting/明显掉帧，才允许淡入。
-   可见播放中第一次真实 waiting 立即退回静态，不向用户展示反复卡顿。 */
-var WALL_BUFFER_AHEAD=6,WALL_STABLE_MS=5000;
+   当前位置至少 6s 缓冲 + 连续 3s 无 waiting/明显掉帧，才允许淡入。
+   可见播放中的 waiting 不再立即降级（v3.5.4 放宽）：挂起确认，
+   冻结超过 WALL_STALL_CONFIRM_MS 才退回静态；6s 内反复短抖动累计超限也降级。 */
+var WALL_BUFFER_AHEAD=6,WALL_STABLE_MS=3000,WALL_STALL_CONFIRM_MS=900,WALL_STALL_SUM_MS=2000;
 /* ===== v3.5.2 流畅记忆 =====
    某壁纸源只要成功完整流畅播放过一次（试播准入通过），就记入 localStorage；
-   之后切换 / 刷新时该源 readyState>=3（缓存就绪）即直接显示，不再等 5s 试播——
+   之后切换 / 刷新时该源 readyState>=3（缓存就绪）即直接显示，不再等试播——
    服务端 Cache-Control 7d 保证记忆期内缓存命中、必然流畅。
    任何真实卡顿降级都移除该源记忆，恢复必须重新通过试播；运行时守护逻辑保持不变。 */
 var WALL_OK_KEY='notesite_wallok_v1';
@@ -2358,7 +2359,7 @@ function vsrc(v){return v.currentSrc||v.src}
 function tryFastReveal(v,j){
  var g=v._g;if(!g||g.visible||g.probing||j!==wallIdx||!v.src)return false;
  if(!wallOkHas(vsrc(v))||v.readyState<3)return false;
- g.visible=true;g.probing=false;g.degraded=false;g.stableAt=0;g.retryAt=0;g.pendingStall=null;g.revealAt=performance.now();resetQuality(v,g);
+ g.visible=true;g.probing=false;g.degraded=false;g.stableAt=0;g.retryAt=0;g.pendingStall=null;g.revealAt=performance.now();g.stallWin=[];resetQuality(v,g);
  var p=v.play();if(p&&p.catch)p.catch(function(){g.visible=false;g.degraded=true;g.retryAt=performance.now()+2000});
  v.style.opacity='1';window._vActive=v;return true;
 }
@@ -2370,17 +2371,16 @@ function wallBufferAhead(v){
 }
 function guardInit(v){
  if(v._g)return;
- v._g={visible:false,probing:false,degraded:true,stableAt:0,retryAt:0,lastT:0,lastProgress:0,dropWin:[],qT:0,qDrop:0,pendingStall:null,revealAt:0};
+ v._g={visible:false,probing:false,degraded:true,stableAt:0,retryAt:0,lastT:0,lastProgress:0,dropWin:[],qT:0,qDrop:0,pendingStall:null,revealAt:0,stallWin:[]};
  ['waiting','stalled'].forEach(function(ev){v.addEventListener(ev,function(){
   var g=v._g;if(!g)return;var j=wallEls().indexOf(v);if(j!==wallIdx)return;
   g.stableAt=0;g.lastProgress=performance.now();
-  /* stalled 可能只是网络事件；waiting 才代表实际播放已停。可见 waiting 零容忍。 */
+  /* stalled 可能只是网络事件；waiting 才代表实际播放已停。
+     v3.5.4：可见 waiting 一律挂起确认而非立即降级 —— 短暂抖动（冻结 <900ms）
+     在画面推进后自动取消；真缓冲耗尽（长冻结）由 guardTick 确认后降级。
+     同时覆盖了 v3.5.2 的放行宽限场景（play() 恢复的毫秒级瞬时 waiting）。 */
   if(!g.visible||ev!=='waiting'&&v.readyState>=2)return;
-  /* v3.5.2 放行宽限：pause 过的视频 play() 恢复时 Chrome 会发一个毫秒级瞬时 waiting
-    （管线重启，立即自恢复），不是真卡顿。放行 600ms 内的 waiting 只挂起确认：
-    400ms 后画面推进 → 忽略；仍冻结 → 降级。真实缓冲耗尽都发生在数百 ms 后，照旧立即降级。 */
-  if(performance.now()-(g.revealAt||0)<600){g.pendingStall={t:performance.now(),ct:v.currentTime};return}
-  guardDegrade(v,j,ev);
+  if(!g.pendingStall)g.pendingStall={t:performance.now(),ct:v.currentTime};
  })});
  v.addEventListener('playing',function(){
   var g=v._g;if(!g||!g.probing||g.visible||wallEls()[wallIdx]!==v)return;
@@ -2400,7 +2400,7 @@ function badFrames(v,g){
  return tot>120&&dn/tot>.05;
 }
 function hideWall(v){
- guardInit(v);var g=v._g;g.visible=false;g.probing=false;g.degraded=true;g.stableAt=0;g.retryAt=0;g.pendingStall=null;g.revealAt=0;
+ guardInit(v);var g=v._g;g.visible=false;g.probing=false;g.degraded=true;g.stableAt=0;g.retryAt=0;g.pendingStall=null;g.stallWin=[];g.revealAt=0;
  try{v.pause()}catch(e){}v.style.opacity='0';if(window._vActive===v)window._vActive=null;
 }
 function beginProbe(v,j){
@@ -2412,13 +2412,13 @@ function beginProbe(v,j){
 /* 只有 guardTick 判定准入后才调用；禁止 canplay/error 等事件直接显示视频。 */
 function revealWall(v){
  var j=wallEls().indexOf(v),g=v._g;if(j!==wallIdx||!g||!g.probing||g.visible)return;
- g.visible=true;g.probing=false;g.degraded=false;g.stableAt=0;g.retryAt=0;g.pendingStall=null;g.revealAt=performance.now();resetQuality(v,g);
- wallOkAdd(vsrc(v)); /* 5s 隐形试播稳定 = 流畅播放成功一次，记入免试播名单 */
+ g.visible=true;g.probing=false;g.degraded=false;g.stableAt=0;g.retryAt=0;g.pendingStall=null;g.revealAt=performance.now();g.stallWin=[];resetQuality(v,g);
+ wallOkAdd(vsrc(v)); /* 3s 隐形试播稳定 = 流畅播放成功一次，记入免试播名单 */
  v.style.opacity='1';window._vActive=v;
 }
 var _guardToastAt=0;
 function guardDegrade(v,j,why){
- guardInit(v);var g=v._g;g.visible=false;g.probing=false;g.degraded=true;g.stableAt=0;g.retryAt=performance.now()+1500;g.pendingStall=null;
+ guardInit(v);var g=v._g;g.visible=false;g.probing=false;g.degraded=true;g.stableAt=0;g.retryAt=performance.now()+1500;g.pendingStall=null;g.stallWin=[];
  wallOkDel(vsrc(v)); /* 真实卡顿说明缓存/网络现状不可靠：除名，恢复走重新试播 */
  try{v.pause()}catch(e){}v.style.opacity='0';if(window._vActive===v)window._vActive=null;
  if(j===wallIdx&&why==='waiting'&&performance.now()-_guardToastAt>15000){
@@ -2464,11 +2464,19 @@ function guardTick(){
  if(document.hidden)return;var els=wallEls(),now=performance.now(),j=wallIdx,v=els[j],g=v&&v._g;if(!g)return;
  if(g.visible){
   if(v.paused){guardDegrade(v,j,'paused');return}
-  /* 放行宽限的挂起确认：waiting 后 400ms 画面推进 → 瞬时事件忽略；仍冻结 → 真卡顿降级 */
+  /* v3.5.4 卡顿确认：waiting 挂起后画面推进 → 短抖动，记录冻结时长并取消；
+    冻结持续超过 WALL_STALL_CONFIRM_MS → 真卡顿降级。
+    另设 6s 窗口累计冻结 > WALL_STALL_SUM_MS → 反复短抖动也降级，
+    防止「每几秒卡一下」永远达不到单次确认阈值。 */
   if(g.pendingStall){
-   if(v.currentTime>g.pendingStall.ct)g.pendingStall=null;
-   else if(performance.now()-g.pendingStall.t>400){guardDegrade(v,j,'waiting');return}
+   if(v.currentTime>g.pendingStall.ct){
+    g.stallWin.push({t:now,ms:performance.now()-g.pendingStall.t});
+    g.pendingStall=null;
+   }else if(performance.now()-g.pendingStall.t>WALL_STALL_CONFIRM_MS){guardDegrade(v,j,'waiting');return}
   }
+  g.stallWin=g.stallWin.filter(function(x){return now-x.t<6000});
+  var sm=0;g.stallWin.forEach(function(x){sm+=x.ms});
+  if(sm>WALL_STALL_SUM_MS){guardDegrade(v,j,'waiting');return}
   if(badFrames(v,g)){guardDegrade(v,j,'frames');return}
   return;
  }
@@ -2947,7 +2955,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v3.5.3 · 2026-12-07 · 刷新视图修正(#note哈希即事实源/首页刷新不再进笔记页) · shenqiqi.com';
+var BUILD='v3.5.4 · 2026-12-07 · 试播3秒+卡顿阈值放宽(冻结900ms确认/短抖动容忍) · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
