@@ -2757,7 +2757,9 @@ function loadMedia(el,on){
  function boot(){cancelAnimationFrame(raf);raf=requestAnimationFrame(tick)}
 
  done('dom');
- /* 笔记数据：NOTES_DATA 是内联脚本，DOMContentLoaded 时必已就绪 */
+ /* v3.2 修正：不依赖 DOMContentLoaded（head 里的 notes-data.js 同步脚本 +
+   后续 crowya jquery 等会把它拖到数秒后，导致进度条一直停在 0%）。
+    boot/bgStatic/bgVideo 元素在本 IIFE 之前已解析，直接立即启动各节点检测。 */
  function afterDom(){
   done('data');
   /* 字体：document.fonts.ready 真实信号，超时 2s 兜底 */
@@ -2769,13 +2771,16 @@ function loadMedia(el,on){
   else{var pl=false;img.addEventListener('load',function(){pl=true;done('poster')},{once:true});
    img.addEventListener('error',function(){pl=true;done('poster')},{once:true});
    setTimeout(function(){if(!pl)done('poster')},2500)}
-  /* 首张视频：监听 canplay/playing，或 readyState 轮询（setWall 已在 applyAll 中发起加载） */
-  var vid=document.getElementById('bgVideo'),vl=false;
-  function vd(){if(vl)return;vl=true;done('video')}
+  /* 首张视频：src 由后面的 applyAll→setWall(0) 发起，故轮询等 src 出现 + readyState>=3；
+     同时监听 canplay/playing 作为真实完成信号。 */
+  var vid=document.getElementById('bgVideo'),vl=false,vt=null;
+  function vd(){if(vl)return;vl=true;if(vt)clearInterval(vt);done('video')}
   if(vid){
-   if(vid.readyState>=3)vd();
-   else{['canplay','playing'].forEach(function(ev){vid.addEventListener(ev,vd,{once:true})});
-    var vt=setInterval(function(){if(vid.readyState>=3){clearInterval(vt);vd()}},120)}
+   if(vid.readyState>=3){vd()}
+   else{
+    ['canplay','playing'].forEach(function(ev){vid.addEventListener(ev,vd,{once:true})});
+    vt=setInterval(function(){if(vid.readyState>=3)vd()},120);
+   }
   }else done('video');
   /* 看板娘：#waifu 元素出现 或 l2d-on，超时 2.5s（超时不影响展示，用快照兜底） */
   var wl=false;
@@ -2785,8 +2790,8 @@ function loadMedia(el,on){
    setTimeout(function(){clearInterval(wt);wd()},2500)}
   boot();
  }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',afterDom,{once:true});
- else afterDom();
+ /* 立即启动，不等 DOMContentLoaded（见上方说明） */
+ afterDom();
  /* 绝对兜底：任何异常都不让用户卡在加载页 */
  setTimeout(finish,LIMIT+1500);
 })();
