@@ -1,0 +1,7 @@
+# 私有配置：服务器地址 / SSH 密钥 / GitHub token，绝不入仓库
+tools/site.local.json
+
+# 系统杂项
+Thumbs.db
+Desktop.ini
+*.log
