@@ -195,6 +195,21 @@ html[data-theme="dark"] .article b,html[data-theme="dark"] .article strong{color
  background:color-mix(in srgb,var(--muted) 72%,var(--text));border:none}
 /* 嵌套有序列表数字更宽，多留 4px 防止数字压到导轨线 */
 .article li>ol.mdlist,.article li>ol{padding-left:38px}
+/* v2.8 列表项续行缩进导轨：对齐 Obsidian 阅读视图。
+   续行按笔记里的 tab 缩进分成 level 1/2/3，每级画一条竖线；
+   level 1 的竖线即为父列表的导轨位置，深一级往右移一级。 */
+.article .contLevel{margin-left:6px;padding-left:22px;position:relative}
+.article .contLevel[data-level="2"]{margin-left:28px}
+.article .contLevel[data-level="3"]{margin-left:50px}
+.article .contLevel[data-level="4"]{margin-left:72px}
+.article .contLevel::before{content:"";position:absolute;left:3px;top:5px;bottom:5px;width:1px;
+ border-radius:1px;background:color-mix(in srgb,var(--accent) 30%,var(--line));pointer-events:none}
+.article .contLevel:hover::before{background:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.article .contLevel .contP{margin:3px 0 0;line-height:1.78}
+/* 深一级：竖线颜色略淡，层级清晰（Obsidian 多级导轨观感） */
+.article .contLevel[data-level="2"]::before,
+.article .contLevel[data-level="3"]::before,
+.article .contLevel[data-level="4"]::before{background:color-mix(in srgb,var(--accent) 22%,var(--line))}
 /* 正文行距贴近 Obsidian：1.75，段落间距更清楚 */
 .article p{margin:0 0 1em;line-height:1.78}
 .article h1,.article h2{margin-top:1.5em;margin-bottom:.6em}
@@ -2720,7 +2735,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.7 · 2026-12-06 · 视频/动图支持+懒加载性能优化+笔记同步 · shenqiqi.com';
+var BUILD='v2.8 · 2026-12-06 · 续行缩进导轨对齐Obsidian · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
