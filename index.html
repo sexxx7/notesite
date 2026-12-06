@@ -1302,8 +1302,11 @@ body.sbClosed .resizeHandle{left:9px!important}
  border:1px solid rgba(255,255,255,.92)!important;border-left:0!important;
  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
  box-shadow:0 4px 16px rgba(80,40,120,.16)!important;
- transition:transform .35s cubic-bezier(.34,1.45,.4,1),box-shadow .3s ease,background .3s ease!important;
+ transition:margin-left .45s cubic-bezier(.34,1.45,.4,1),transform .35s cubic-bezier(.34,1.45,.4,1),box-shadow .3s ease,background .3s ease!important;
  animation:none!important}
+/* 关键修复：crowya 原生 active 态 margin-left:-50px 是为其 60px 宽按钮设计的「露出 10px」；
+   本站按钮宽 34px，-50px 会整体推出屏幕外导致「找不到打开按钮」——改为完全收回可见 */
+#waifu-toggle.waifu-toggle-active{margin-left:0!important}
 #waifu-toggle::before{content:"";display:block;width:15px;height:11px;
  background:linear-gradient(currentColor,currentColor) 0 0/100% 2px no-repeat,
             linear-gradient(currentColor,currentColor) 0 50%/100% 2px no-repeat,
@@ -2122,22 +2125,65 @@ function auto4k(){var c=navigator.connection||{};if(c.saveData)return false;var 
  /* 超大 4K 壁纸（约 398MB）只在高速网络启用 */
  if(walls[wallIdx]&&walls[wallIdx].large&&c.downlink&&c.downlink<12)return false;return true}
 function quality4k(){var q=document.getElementById('qualityChk');return q.checked&&auto4k()}
+/* ===== v1.8 壁纸管线：三视频常驻 + 空闲预载预热 =====
+   每张壁纸独占一个 video 元素，首次装载后永不卸载；切换 = opacity 交换 + play()，
+   零加载、零解码冷启动。空闲时段按序预载其余壁纸并预热解码管线。 */
+function wallEls(){
+ if(!window._vEls){
+  var a=document.getElementById('bgVideo'),b=document.getElementById('bgVideo2');
+  var c=b.cloneNode(false);c.id='bgVideo3';c.removeAttribute('src');b.parentNode.insertBefore(c,b.nextSibling);
+  window._vEls=[a,b,c];window._vActive=a;
+ }
+ return window._vEls;
+}
 function setWall(i){
  wallIdx=(i+3)%3;var w=walls[wallIdx];state.wall=wallIdx;
- var prev=document.getElementById('bgStatic'),vA=document.getElementById('bgVideo'),vB=document.getElementById('bgVideo2');
- if(!window._vActive)window._vActive=vA;var vOld=window._vActive,vNew=(vOld===vA)?vB:vA;
- /* 等比完整显示、不裁切；留边用壁纸主题色填充 */
+ var prev=document.getElementById('bgStatic');
  var blur=document.getElementById('bgBlur');if(blur)blur.src=w.poster;
  prev.src=w.poster;prev.style.opacity='1';
  document.getElementById('webBg').style.background=w.tint||'#241a33';
  document.getElementById('webBg').dataset.fit=w.fit||'cover';
- vOld.style.opacity='0';try{vOld.pause()}catch(e){}
- vNew.removeAttribute('src');vNew.poster=w.poster;vNew.style.opacity='0';
- var q=quality4k()?(w.video4k||w.video):w.video;
- vNew.onerror=function(){if(q!==w.video){q=w.video;vNew.src=q;vNew.load();vNew.onerror=null;var p2=vNew.play();if(p2&&p2.catch)p2.catch(function(){})}};
- vNew.src=q;vNew.load();var p=vNew.play();if(p&&p.catch)p.catch(function(){});
- window._vActive=vNew;vNew.style.opacity='1';
+ var els=wallEls(),wantQ=quality4k();
+ els.forEach(function(v,j){
+  var ww=walls[j];
+  if(j===wallIdx){
+   /* 仅首次使用或画质档变化时装载 src；已常驻的直接续播（切换零等待） */
+   if(!v.src||v._q!==wantQ){
+    v._q=wantQ;
+    var q=wantQ?(ww.video4k||ww.video):ww.video;
+    v.onerror=function(){if(q!==ww.video){v.onerror=null;v.src=ww.video;v.load();var p2=v.play();if(p2&&p2.catch)p2.catch(function(){})}};
+    v.src=q;v.load();
+   }
+   var p=v.play();if(p&&p.catch)p.catch(function(){});
+   v.style.opacity='1';window._vActive=v;
+  }else{
+   try{v.pause()}catch(e){}
+   if(v.src)v.style.opacity='0';
+  }
+ });
 }
+/* 空闲预载：首屏只载当前壁纸，入场 4.5s 后按序装载其余壁纸并短暂播放
+   预热解码（每张间隔 2.5s，避免带宽/解码突发），此后切壁纸永远丝滑 */
+function preloadWalls(){
+ if(document.hidden){setTimeout(preloadWalls,4000);return}
+ var c=navigator.connection||{};
+ if(c.saveData||/slow-2g|2g|3g/.test(c.effectiveType||''))return;
+ var els=wallEls(),k=0;
+ (function next(){
+  if(k>=walls.length)return;
+  var j=k++;
+  if(j===wallIdx){next();return}
+  var v=els[j],w=walls[j];
+  if(!v.src){v.src=w.video;v.preload='auto';v.load()}
+  (function warm(){
+   if(v.readyState>=2){var p=v.play();if(p&&p.catch)p.catch(function(){});
+    setTimeout(function(){try{v.pause();v.currentTime=0}catch(e){}},500);
+    setTimeout(next,2500)}
+   else setTimeout(warm,300);
+  })();
+ })();
+}
+setTimeout(function(){(window.requestIdleCallback||function(f){setTimeout(f,3000)})(preloadWalls)},4500);
 function setQuality(){state.design.quality4k=document.getElementById('qualityChk').checked;queueSave();setWall(wallIdx);toast(state.design.quality4k?'已切到原画 4K（慢网自动降级）':'已切到 2K 极速')}
 function nextWall(){setWall(wallIdx+1);queueSave()}
 
@@ -2414,7 +2460,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v1.7 · 2026-12-06 · 部署版 · shenqiqi.com';
+var BUILD='v1.8 · 2026-12-06 · 壁纸丝滑+看板娘记忆 · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
@@ -2436,7 +2482,12 @@ function applyAll(){
  if(state.model==='asuna'){document.getElementById('waifuCat').classList.add('hidden');document.getElementById('waifuGirl').classList.remove('hidden')}
  renderVersions();syncModUI();
 }
-loadState();if(!auto4k())document.getElementById('qualityChk').checked=false;applyAll();buildTree();initFoldHeadings();
+loadState();
+/* 看板娘状态记忆：crowya 用 waifu-display(24h) 持久化隐藏；boot 时同步到设置复选框，
+   使「刷新后保持关闭」与「设置面板开关」成为同一事实来源 */
+try{var _wd=localStorage.getItem('waifu-display');
+ if(_wd&&Date.now()-_wd<=86400000)document.getElementById('waifuChk').checked=false}catch(e){}
+if(!auto4k())document.getElementById('qualityChk').checked=false;applyAll();buildTree();initFoldHeadings();
 /* ===== 初始笔记页修正：哈希跳转篇 > 第一篇；启动即渲染正确内容 =====
    旧版静态演示文章会先露出来，切到笔记页时内容与左侧选中项对不上。
    现在启动时就把真实笔记渲染进阅读区；带 #note= 哈希进入时直接落到那一页那一节 */
@@ -2539,15 +2590,17 @@ function l2dExtraTools(){
  [['♫','音乐播放器',function(){toggleMusic()}],
   ['⌂','返回首页',function(){setView('home')}],
   ['♡','模型库',function(){togglePanel('models')}],
-  ['×','隐藏看板娘',function(){var w=document.getElementById('waifu');if(w)w.classList.add('waifu-hidden');
-    var g=document.getElementById('waifu-toggle');if(g)g.classList.add('waifu-toggle-active')}]]
+  ['×','隐藏看板娘',function(){var t=document.querySelector('#waifu-tool .fa-times');if(t)t.click()}]]
  .forEach(function(x){var b=document.createElement('span');b.className='waifu-extra';b.title=x[1];
    b.textContent=x[0];b.onclick=x[2];t.appendChild(b)});
- /* 参考站：左侧竖排标签「看板娘」 */
+ /* 参考站：左侧竖排标签「看板娘」（l2d 模式下隐藏，仅 SVG 兜底场景可见） */
  if(!document.getElementById('waifuTagLive')){
   var tag=document.createElement('button');tag.id='waifuTagLive';tag.className='waifuTag';
-  tag.textContent='看板娘';tag.onclick=function(){var w=document.getElementById('waifu');
-   if(w)w.classList.toggle('waifu-hidden')};
+  tag.textContent='看板娘';tag.onclick=function(){
+   var wd=localStorage.getItem('waifu-display');
+   var hidden=!!(wd&&Date.now()-wd<=86400000);
+   try{document.getElementById('waifuChk').checked=hidden}catch(e){}
+   applyCfg()};
   var host=document.getElementById('waifu-tool');if(host)host.appendChild(tag);
  }
 }
@@ -2563,12 +2616,33 @@ function switchL2D(i){
  document.getElementById('waifuCat').classList.toggle('hidden',i!==0);
  wg.classList.toggle('hidden',i===0);
 }
-/* 设置面板的「显示看板娘」同步控制官方 widget */
+/* 设置面板的「显示看板娘」同步控制官方 widget：
+   关 → 走官方 quit 动画并写入 waifu-display（24h 记忆），但保留 #waifu-toggle 打开按钮；
+   开 → 清除记忆并召回。与 crowya 原生开关共用同一份 localStorage 状态 */
 var _origApplyCfg=applyCfg;
 applyCfg=function(){_origApplyCfg();
  var on=document.getElementById('waifuChk').checked;
- ['waifu','waifu-toggle'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display=on?'':'none'});
+ var w=document.getElementById('waifu'),g=document.getElementById('waifu-toggle');
+ if(on){
+  try{localStorage.removeItem('waifu-display')}catch(e){}
+  if(g)g.classList.remove('waifu-toggle-active');
+  if(w&&w.style.display==='none'){w.style.display='';setTimeout(function(){w.style.bottom='0'},50)}
+ }else{
+  try{localStorage.setItem('waifu-display',Date.now())}catch(e){}
+  if(w&&w.style.display!=='none'){
+   w.style.bottom='-500px';
+   setTimeout(function(){if(w)w.style.display='none'},3000);
+   try{waifuSay('人生海海，祝你有帆也有岸。')}catch(e){}
+  }
+  if(g)g.classList.add('waifu-toggle-active');
+ }
 };
+/* 用户点 #waifu-toggle 召回看板娘时，同步清除记忆并复位设置复选框 */
+document.addEventListener('click',function(e){
+ var g=e.target&&e.target.closest&&e.target.closest('#waifu-toggle');
+ if(g){try{localStorage.removeItem('waifu-display');
+  document.getElementById('waifuChk').checked=true}catch(x){}}
+},true);
 /* 载入官方运行时（同源 HTTP 下生效；file:// 自动降级） */
 (function(){
  if(true){
@@ -2744,7 +2818,9 @@ function crowyaReady(){
   /* 必须等包装器装好：否则会绕过强制重排，bottom 在同一帧改变而跳过过渡 */
   if(!window.__crowyaWrapped||typeof initWidget!=='function'){setTimeout(crowyaReady,60);return}
   if(!window.ap||typeof window.ap.toggle!=='function')window.ap={lrc:{hide:function(){},show:function(){}},on:function(){},toggle:function(){},pause:function(){}};
-  try{initWidget();console.info('[crowya-widget] 入场完成')}catch(e){console.warn('[crowya-widget] init',e)}
+  try{initWidget();console.info('[crowya-widget] 入场完成');
+   /* 自定义工具组（音乐/回首页/模型库/隐藏×）在 crowya 模式下也要挂上 */
+   setTimeout(function(){if(typeof l2dExtraTools==='function')l2dExtraTools()},900)}catch(e){console.warn('[crowya-widget] init',e)}
 }
 function crowyaSchedule(){setTimeout(crowyaReady,Math.max(0,CROWYA_SHOW_AT-performance.now()))}
 /* 极端情况下原版资源失败：恢复静态占位猫，不留空白 */
