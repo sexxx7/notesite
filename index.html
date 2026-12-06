@@ -43,7 +43,8 @@ html[data-view="read"] body::before{opacity:1}
 html[data-theme="dark"] body::before{
  background:linear-gradient(180deg,rgba(8,6,18,.30),rgba(8,6,18,.46))}
 #webBg>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#bgVideo,#bgVideo2{opacity:0;transition:opacity .75s var(--ease)}
+/* v3.0：三个视频默认全隐藏，杜绝首开时任一预热壁纸抢先露出 */
+#bgVideo,#bgVideo2,#bgVideo3{opacity:0;transition:opacity .75s var(--ease)}
 #glScene{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .8s var(--ease)}
 #adVideo{position:absolute;left:20.5%;top:1%;width:17%;height:64%;object-fit:cover;opacity:.85;mix-blend-mode:screen;pointer-events:none}
 .bgRain{position:absolute;inset:0;pointer-events:none;opacity:.2;background:repeating-linear-gradient(101deg,transparent 0 7px,rgba(210,225,255,.22) 7px 8px,transparent 8px 18px);animation:rainMove 1.1s linear infinite}
@@ -2346,8 +2347,10 @@ function setWall(i){
     revealWall(v);
    }
   }else{
+   /* v3.0：非当前壁纸一律强制隐藏并暂停，无论有没有 src——
+      杜绝首开预热时 bgVideo2 挂上 src 却没被设 opacity:0、抢在第一张前露脸 */
    try{v.pause()}catch(e){}
-   if(v.src)v.style.opacity='0';
+   v.style.opacity='0';
   }
  });
 }
@@ -2365,6 +2368,7 @@ function preloadWalls(){
   var v=els[j],w=walls[j];
   if(!v.src){
    /* 与 setWall 完全同源：按当前画质档预载，切过去时 _q 匹配、零重载 */
+   v.style.opacity='0';/* v3.0：预热时保持隐藏，绝不能盖住当前壁纸 */
    v._q=wantQ;v.src=wantQ?(w.video4k||w.video):w.video;v.preload='auto';v.load();
   }
   (function warm(){
@@ -2377,7 +2381,18 @@ function preloadWalls(){
   })();
  })();
 }
-setTimeout(function(){(window.requestIdleCallback||function(f){setTimeout(f,3000)})(preloadWalls)},4500);
+/* v3.0：首开让第一张壁纸独占带宽直到能流畅播放（canplay），
+   之后才空闲预载其余壁纸——避免预热抢带宽导致第一张卡顿/被迫降级。
+   兜底：最多等 12s，避免极端慢网永远不预热。 */
+setTimeout(function(){
+ var cur=wallEls()[wallIdx];
+ var start=function(){(window.requestIdleCallback||function(f){setTimeout(f,3000)})(preloadWalls)};
+ if(cur&&cur.readyState>=3){start();return}
+ var waited=0,tm=setInterval(function(){
+  waited+=500;
+  if((cur&&cur.readyState>=3)||waited>=12000){clearInterval(tm);start()}
+ },500);
+},4500);
 function setQuality(){state.design.quality4k=document.getElementById('qualityChk').checked;queueSave();setWall(wallIdx);toast(state.design.quality4k?'已切到最高画质（仅高延迟网络自动降级）':'已切到流畅画质')}
 function nextWall(){setWall(wallIdx+1);queueSave()}
 
@@ -2734,7 +2749,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.9 · 2026-12-06 · 卡片去签名+bio紫色 · shenqiqi.com';
+var BUILD='v3.0 · 2026-12-06 · 首开锁定第一壁纸+预热不抢镜 · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
@@ -2752,7 +2767,7 @@ function applyAll(){
  if(state.site)document.querySelectorAll('[data-site]').forEach(function(e){var k=e.dataset.site;
   if(state.site[k]!==undefined)e.innerHTML=state.site[k];
   else if(SITE_DEFAULTS[k]!==undefined)e.innerHTML=SITE_DEFAULTS[k]});
- renderNotes();applyRemoved();observeReveal();applyCfg();setWall(state.wall!==undefined?state.wall:0);applyUIState();
+ renderNotes();applyRemoved();observeReveal();applyCfg();setWall(0);applyUIState();
  if(state.model==='asuna'){document.getElementById('waifuCat').classList.add('hidden');document.getElementById('waifuGirl').classList.remove('hidden')}
  renderVersions();syncModUI();
 }
