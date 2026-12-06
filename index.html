@@ -1256,7 +1256,7 @@ body.sbClosed .sbCollapse{left:10px!important;top:calc(var(--topbar-h) + 12px)!i
 
 /* ==================== 10:10 追加：任务方框 / 侧栏折叠箭头 / 代码调宽 / 目录开关 / 分层转场 ==================== */
 /* 任务清单：Obsidian 原生方框（无圆点，勾选为框内 ✓） */
-.mdlist li.titem{list-style:none!important;margin-left:-24px!important;padding-left:0;position:relative}
+.mdlist li.titem{list-style:none!important;margin-left:0;padding-left:0;position:relative}
 .mdlist li.titem>.box{display:inline-grid;place-items:center;width:15px;height:15px;flex:none;
  border:1.5px solid var(--muted);border-radius:3px;vertical-align:-2px;margin-right:9px;
  font-size:11px;line-height:1;color:var(--accent);background:var(--surface);transition:border-color .2s,background .2s}
@@ -2305,8 +2305,10 @@ function preloadWalls(){
    v._q=wantQ;v.src=wantQ?(w.video4k||w.video):w.video;v.preload='auto';v.load();
   }
   (function warm(){
-   if(v.readyState>=2){var p=v.play();if(p&&p.catch)p.catch(function(){});
-    setTimeout(function(){try{v.pause();v.currentTime=0}catch(e){}},500);
+   /* 用户已切到该壁纸：跳过预热打扰（play/暂停竞态会让当前壁纸冻在第一帧） */
+   if(j===wallIdx){setTimeout(next,2500);return}
+   if(v.readyState>=2){if(j!==wallIdx){var p=v.play();if(p&&p.catch)p.catch(function(){})}
+    setTimeout(function(){if(j!==wallIdx){try{v.pause();v.currentTime=0}catch(e){}}},500);
     setTimeout(next,2500)}
    else setTimeout(warm,300);
   })();
@@ -2373,8 +2375,8 @@ function setView(v){
   if(!reduced){next.style.transition='none';next.style.opacity='0';void next.offsetWidth;
    next.style.transition='opacity .34s var(--ease)';next.style.opacity='1';}
   curView=v;root.setAttribute('data-view',v);
-  if(v==='read'&&!reduced){read.classList.remove('enterRead');void read.offsetWidth;read.classList.add('enterRead');
-   setTimeout(function(){read.classList.remove('enterRead')},1100)}
+  if(v==='read'&&!reduced){var rv=document.getElementById('viewRead');rv.classList.remove('enterRead');void rv.offsetWidth;rv.classList.add('enterRead');
+   setTimeout(function(){rv.classList.remove('enterRead')},1100)}
   document.getElementById('navHome').classList.toggle('on',v==='home');
   document.getElementById('navRead').classList.toggle('on',v==='read');
   document.getElementById('navMsg').classList.toggle('on',v==='msg');
@@ -2606,7 +2608,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.3 · 2026-12-06 · 留言板+导轨重构+猫条精简 · shenqiqi.com';
+var BUILD='v2.4 · 2026-12-06 · 修卡死/壁纸竞态/清单裁切 · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
