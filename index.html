@@ -22,14 +22,16 @@ body{margin:0;background:var(--bg);color:var(--text);font-size:var(--font-size);
 button,input,textarea{font:inherit}button{cursor:pointer}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .hidden{display:none!important}
 
-#boot{position:fixed;inset:0;z-index:300;background:#14101c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .55s var(--ease)}
+#boot{position:fixed;inset:0;z-index:300;background:#14101c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .55s var(--ease)}
 #boot.gone{opacity:0;pointer-events:none}
 #boot .mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(140deg,var(--accent),#7b5cff);animation:bootPulse 1.1s var(--ease) infinite alternate}
 #boot .txt{color:rgba(255,255,255,.82);font-size:11.5px;letter-spacing:.34em}
-#boot .bar{width:140px;height:2px;background:rgba(255,255,255,.16);border-radius:2px;overflow:hidden}
-#boot .bar i{display:block;height:100%;width:34%;background:var(--accent);animation:bootBar 1s var(--ease) infinite}
+/* v3.1 真实进度条：宽度由真实加载节点驱动，百分比=已完成权重，阶段文案=当前节点 */
+#boot .bar{width:min(260px,62vw);height:3px;background:rgba(255,255,255,.16);border-radius:3px;overflow:hidden}
+#boot .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#b794ff);border-radius:3px;transition:width .16s linear}
+#boot .pct{color:rgba(255,255,255,.9);font-size:12px;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+#boot .stage{color:rgba(255,255,255,.46);font-size:10px;letter-spacing:.14em;min-height:14px}
 @keyframes bootPulse{from{transform:scale(.9) rotate(-6deg);opacity:.65}to{transform:scale(1.06) rotate(6deg);opacity:1}}
-@keyframes bootBar{from{transform:translateX(-100%)}to{transform:translateX(330%)}}
 
 #webBg{position:fixed;inset:0;z-index:-2;overflow:hidden;background:#14101c;isolation:isolate}
 /* v1.5 笔记页背景弱化：夹在壁纸(-2)与内容之间的全屏弱化层，
@@ -1577,7 +1579,7 @@ html[data-view="msg"] body::before{opacity:1}
 </head>
 <body data-edit="off" class="l2d-pending">
 <div class="progress" id="progress"></div>
-<div id="boot"><div class="mark"></div><div class="txt">GAME DEV NOTES</div><div class="bar"><i></i></div></div>
+<div id="boot"><div class="mark"></div><div class="txt">GAME DEV NOTES</div><div class="bar"><i></i></div><div class="pct">0%</div><div class="stage">正在准备…</div></div>
 
 <div id="webBg">
   <img id="bgBlur" src="assets/poster-1.webp" alt="">
@@ -2687,10 +2689,107 @@ function loadMedia(el,on){
   }
  }
 }
-(function(){var b=document.getElementById('boot'),done=function(){b.classList.add('gone');setTimeout(function(){if(b.parentNode)b.remove()},600)};
- var start=function(){setTimeout(done,120)};
- if(document.readyState!=='loading')start();else document.addEventListener('DOMContentLoaded',start,{once:true});
- setTimeout(done,900)})();
+/* ===== v3.1 真实加载进度管线 =====
+   进度节点全部绑定真实完成信号（非假动画），权重即占总进度的比例：
+     DOM/脚本 8 · 笔记数据 10 · 字体 12 · 静态壁纸 15 · 首张视频可流畅播放 45 · 看板娘 10
+   视频节点用真实 buffered 比例做节点内子进度，绝不虚报。
+   首次访问超时 7s / 二次(有缓存)超时 3s；超时则用静态壁纸收尾，视频后台继续加载，
+   canplay 后由 setWall 的 revealWall 自动淡入——不牺牲画质，也不让用户干等。 */
+(function(){
+ var b=document.getElementById('boot');
+ if(!b)return;
+ var bar=b.querySelector('.bar i'),pct=b.querySelector('.pct'),stage=b.querySelector('.stage');
+ /* 缓存判定：同源会话内刷新 或 视频资源来自缓存(transferSize 小/为0) → 3s；全新 → 7s */
+ var cached=false;
+ try{cached=sessionStorage.getItem('ns_booted')==='1'}catch(e){}
+ try{if(!cached){var rs=performance.getEntriesByType('resource')||[];
+   for(var i=0;i<rs.length;i++){if(/\/bg-1(-4k)?\.mp4/.test(rs[i].name)&&rs[i].transferSize<1024){cached=true;break}}}}catch(e){}
+ var LIMIT=cached?3000:7000, t0=performance.now(), finished=false;
+ var nodes=[
+  {k:'dom',w:8,label:'初始化页面…',done:false},
+  {k:'data',w:10,label:'载入笔记索引…',done:false},
+  {k:'font',w:12,label:'准备字体…',done:false},
+  {k:'poster',w:15,label:'加载壁纸…',done:false},
+  {k:'video',w:45,label:'缓冲高清壁纸（首次稍慢，请稍候）…',done:false},
+  {k:'waifu',w:10,label:'唤醒猫猫…',done:false}
+ ];
+ var W=nodes.reduce(function(a,n){return a+n.w},0);
+ function done(k){var n=nodes.filter(function(x){return x.k===k})[0];if(n)n.done=true}
+ function realPct(){
+  var s=0;
+  nodes.forEach(function(n){
+   if(n.done){s+=n.w;return}
+   /* 视频节点内的真实子进度：buffered / duration */
+   if(n.k==='video'){
+    var v=document.getElementById('bgVideo');
+    if(v&&v.readyState>=3){s+=n.w;return}
+    if(v&&v.buffered&&v.buffered.length&&isFinite(v.duration)&&v.duration>0){
+     try{s+=n.w*Math.min(.95,v.buffered.end(v.buffered.length-1)/v.duration)}catch(e){}
+    }
+   }
+  });
+  return Math.min(100,s/W*100);
+ }
+ var shown=0,raf=0;
+ function tick(){
+  var target=realPct();
+  /* 平滑逼近真实进度，但不允许超过真实值（只是让动画不跳变） */
+  shown+=(target-shown)*0.18;if(shown>target)shown=target;
+  bar.style.width=shown.toFixed(1)+'%';pct.textContent=Math.round(shown)+'%';
+  var cur=nodes.filter(function(n){return !n.done}).sort(function(a,c){return c.w-a.w})[0];
+  if(cur)stage.textContent=cur.label;
+  var elapsed=performance.now()-t0;
+  /* v3.1 收尾：看板娘不作为阻塞节点（猫猫后台继续加载，不让进度条卡在末尾等它）。
+     其余节点全完成 或 超时即收尾；收尾时把剩余节点标记完成。 */
+  var blocking=nodes.filter(function(n){return n.k!=='waifu'});
+  var allDone=blocking.every(function(n){return n.done});
+  if(allDone||elapsed>=LIMIT){
+   nodes.forEach(function(n){n.done=true});
+   bar.style.width='100%';pct.textContent='100%';
+   stage.textContent=cached?'已就绪':'加载完成';
+   try{sessionStorage.setItem('ns_booted','1')}catch(e){}
+   setTimeout(finish,220);return;
+  }
+  raf=requestAnimationFrame(tick);
+ }
+ function finish(){if(finished)return;finished=true;cancelAnimationFrame(raf);
+  b.classList.add('gone');setTimeout(function(){if(b.parentNode)b.remove()},600)}
+ function boot(){cancelAnimationFrame(raf);raf=requestAnimationFrame(tick)}
+
+ done('dom');
+ /* 笔记数据：NOTES_DATA 是内联脚本，DOMContentLoaded 时必已就绪 */
+ function afterDom(){
+  done('data');
+  /* 字体：document.fonts.ready 真实信号，超时 2s 兜底 */
+  if(document.fonts&&document.fonts.ready){var ft=false;document.fonts.ready.then(function(){ft=true;done('font')});
+   setTimeout(function(){if(!ft)done('font')},2000)}else done('font');
+  /* 静态壁纸：bgStatic 图片 onload / complete */
+  var img=document.getElementById('bgStatic');
+  if(!img||img.complete&&img.naturalWidth>0)done('poster');
+  else{var pl=false;img.addEventListener('load',function(){pl=true;done('poster')},{once:true});
+   img.addEventListener('error',function(){pl=true;done('poster')},{once:true});
+   setTimeout(function(){if(!pl)done('poster')},2500)}
+  /* 首张视频：监听 canplay/playing，或 readyState 轮询（setWall 已在 applyAll 中发起加载） */
+  var vid=document.getElementById('bgVideo'),vl=false;
+  function vd(){if(vl)return;vl=true;done('video')}
+  if(vid){
+   if(vid.readyState>=3)vd();
+   else{['canplay','playing'].forEach(function(ev){vid.addEventListener(ev,vd,{once:true})});
+    var vt=setInterval(function(){if(vid.readyState>=3){clearInterval(vt);vd()}},120)}
+  }else done('video');
+  /* 看板娘：#waifu 元素出现 或 l2d-on，超时 2.5s（超时不影响展示，用快照兜底） */
+  var wl=false;
+  function wd(){if(wl)return;wl=true;done('waifu')}
+  if(document.getElementById('waifu')||document.body.classList.contains('l2d-on'))wd();
+  else{var wt=setInterval(function(){if(document.getElementById('waifu')||document.body.classList.contains('l2d-on')){clearInterval(wt);wd()}},180);
+   setTimeout(function(){clearInterval(wt);wd()},2500)}
+  boot();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',afterDom,{once:true});
+ else afterDom();
+ /* 绝对兜底：任何异常都不让用户卡在加载页 */
+ setTimeout(finish,LIMIT+1500);
+})();
 
 /* ===== 阅读页：自动字数 / 预计阅读时长 + 标题悬停锚点（可重入，换笔记后重建） ===== */
 window.decorateArticle=function(){
@@ -2749,7 +2848,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v3.1 · 2026-12-06 · 应用v648用户配置基线 · shenqiqi.com';
+var BUILD='v3.2 · 2026-12-06 · 真实加载进度条(7s/3s+静态降级) · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
