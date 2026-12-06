@@ -47,10 +47,10 @@ def load():
     try:
         with open(DATA) as f:
             d = json.load(f)
-            d.setdefault('seq', 0); d.setdefault('list', []); d.setdefault('events', {})
+            d.setdefault('seq', 0); d.setdefault('list', []); d.setdefault('events', {}); d.setdefault('geo', {})
             return d
     except Exception:
-        return {'seq': 0, 'list': [], 'events': {}}
+        return {'seq': 0, 'list': [], 'events': {}, 'geo': {}}
 
 
 def save(d):
@@ -82,6 +82,30 @@ def parse_ua(ua):
     if not br:
         br = '浏览器'
     return {'os': os_, 'br': br}
+
+
+GEO_MAX = 4000  # 归属地缓存上限
+
+
+def geo_lookup(ip, cache):
+    """best-effort IP 归属地（ip-api.com 免费接口，中文，2.5s 超时；失败返回空串）。"""
+    if not ip or ':' in ip or ip.startswith(('127.', '10.', '192.168.', '172.')):
+        return ''
+    if ip in cache:
+        return cache[ip]
+    loc = ''
+    try:
+        import urllib.request
+        u = 'http://ip-api.com/json/%s?fields=regionName,city,isp&lang=zh-CN' % ip
+        with urllib.request.urlopen(u, timeout=2.5) as r:
+            dd = json.load(r)
+        parts = [str(dd.get(k) or '') for k in ('regionName', 'city', 'isp')]
+        loc = ' '.join([x for x in parts if x]).strip()
+    except Exception:
+        loc = ''
+    if len(cache) < GEO_MAX:
+        cache[ip] = loc
+    return loc
 
 
 def clean_str(s, maxlen):
@@ -124,7 +148,7 @@ def find_node(lst, nid):
 
 def strip_private(n):
     """对外只输出安全字段（不回传 IP/指纹）。"""
-    out = {k: n[k] for k in ('id', 'name', 'qq', 'site', 'content', 'time', 'floor', 'likes', 'ua', 'rname') if k in n}
+    out = {k: n[k] for k in ('id', 'name', 'qq', 'site', 'content', 'time', 'floor', 'likes', 'ua', 'rname', 'loc') if k in n}
     out['owner'] = (n.get('name') == OWNER_NAME)
     out['replies'] = [strip_private(r) for r in n.get('replies', [])]
     return out
@@ -213,8 +237,14 @@ class H(BaseHTTPRequestHandler):
             if site and not re.match(r'https?://[\w.-]+(:\d+)?(/|$)', site):
                 site = ''
             now = int(time.time())
+            d0 = load()
+            geo_cache = d0.get('geo', {})
+            loc = geo_lookup(ip, geo_cache)  # 网络调用放在锁外
+            del d0
             with LOCK:
                 d = load()
+                if ip in geo_cache:
+                    d.setdefault('geo', {})[ip] = geo_cache[ip]
                 ev = d['events'].setdefault(who, {})
                 if now - int(ev.get('last', 0)) < POST_INTERVAL:
                     self._send(429, {'ok': 0, 'err': '说得太快啦，休息 %d 秒再发' % (POST_INTERVAL - (now - int(ev.get('last', 0))))})
@@ -239,7 +269,7 @@ class H(BaseHTTPRequestHandler):
                 d['seq'] += 1
                 node = {'id': d['seq'], 'name': name, 'qq': qq, 'site': site,
                         'content': content, 'time': now, 'floor': d['seq'],
-                        'likes': 0, 'ua': parse_ua(ua)}
+                        'likes': 0, 'ua': parse_ua(ua), 'loc': loc}
                 if pn is not None:
                     if pn.get('rname'):
                         node['rname'] = pn['rname'] + ' / ' + pn['name']
