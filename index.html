@@ -182,6 +182,18 @@ html[data-theme="dark"] .article b,html[data-theme="dark"] .article strong{color
 .article li>ul::before,.article li>ol::before{content:"";position:absolute;left:10px;top:7px;bottom:7px;width:1px;
  border-radius:1px;background:color-mix(in srgb,var(--accent) 32%,var(--line));pointer-events:none}
 .article .mdlist li>ul:hover::before,.article .mdlist li>ol:hover::before{background:color-mix(in srgb,var(--accent) 55%,var(--line))}
+/* v2.6 Obsidian 式自绘 bullet：实心点 → 空心圆 → 短横。
+   浏览器默认 marker 悬在导轨线上造成重叠，改为 ::before 精确定位在导轨右侧 */
+.article ul.mdlist{list-style:none}
+.article ul.mdlist>li{position:relative}
+.article ul.mdlist>li:not(.titem)::before{content:"";position:absolute;left:-9px;top:.72em;width:5px;height:5px;
+ border-radius:50%;background:color-mix(in srgb,var(--muted) 72%,var(--text))}
+.article li ul.mdlist>li:not(.titem)::before{width:5px;height:5px;border-radius:50%;left:-9px;top:.7em;
+ background:transparent;border:1.5px solid color-mix(in srgb,var(--muted) 72%,var(--text))}
+.article li ul.mdlist li ul.mdlist>li:not(.titem)::before{width:9px;height:2px;border-radius:1px;left:-11px;top:.88em;
+ background:color-mix(in srgb,var(--muted) 72%,var(--text));border:none}
+/* 嵌套有序列表数字更宽，多留 4px 防止数字压到导轨线 */
+.article li>ol.mdlist,.article li>ol{padding-left:30px}
 /* 正文行距贴近 Obsidian：1.75，段落间距更清楚 */
 .article p{margin:0 0 1em;line-height:1.78}
 .article h1,.article h2{margin-top:1.5em;margin-bottom:.6em}
@@ -2355,8 +2367,9 @@ function closeAllPanels(){document.querySelectorAll('.panel').forEach(function(p
 function togglePanel(k){
  var p=document.getElementById('panel'+k.charAt(0).toUpperCase()+k.slice(1));if(!p)return;
  var will=!p.classList.contains('open');
- ['design','versions'].forEach(function(x){var q=document.getElementById('panel'+x.charAt(0).toUpperCase()+x.slice(1));if(q)q.classList.remove('open')});
+ ['design','versions'].forEach(function(x){var q=document.getElementById('panel'+x.charAt(0).toUpperCase()+x.slice(1));if(q){q.classList.remove('open');q.style.visibility='';q.style.opacity=''}});
  if(will){p.classList.add('open');p.style.visibility='visible';p.style.opacity='1';}
+ else{p.style.visibility='';p.style.opacity='';}
  var sc=document.getElementById('panelScrim');if(sc)sc.classList.toggle('on',will);
  if(will&&k==='versions')renderVersions();
 }
@@ -2624,7 +2637,7 @@ document.addEventListener('keydown',function(e){if(e.target.isContentEditable)re
 /* 侧栏拖拽与折叠由 v1.1 模块统一处理 */
 
 /* ===== 初始化 ===== */
-var BUILD='v2.5 · 2026-12-06 · 留言板UI+IP属地+卡片文案 · shenqiqi.com';
+var BUILD='v2.6 · 2026-12-06 · 面板关闭修复+Obsidian三级bullet+笔记更新 · shenqiqi.com';
 (function(){var st=document.getElementById('buildStamp');if(st)st.textContent=BUILD.split(' · ').slice(0,2).join(' · ');
  console.log('%cnotesite '+BUILD,'color:#8b5cf6;font-weight:bold')})();
 /* 捕获 HTML 初始默认文本：版本回滚到未保存某字段的基线时，用它恢复默认 */
