@@ -216,6 +216,10 @@ html[data-theme="dark"] mark.hl{background:linear-gradient(transparent 56%,#8a6b
  background:color-mix(in srgb,var(--surface) 60%,transparent)}
 .mediaEmb.inlineEmb{display:inline-block;max-width:100%;vertical-align:middle}
 .mediaEmb.videoEmb video{display:block;width:100%;height:auto;max-height:70vh;background:#000;object-fit:contain}
+/* 首次从远端拉流时给个轻提示，避免用户误以为卡死（poster 仍在显示） */
+.mediaEmb.videoEmb[data-buffering="1"]::after{content:"加载中…";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+ background:rgba(20,12,30,.72);color:#fff;font-size:12px;padding:6px 14px;border-radius:999px;pointer-events:none}
+.mediaEmb.videoEmb{position:relative}
 .mediaEmb.gifEmb img{display:block;width:100%;height:auto;background:#fff}
 /* 屏幕外的 gif 用占位背景，进入视口再换真 src（lazyGif） */
 .mediaEmb.gifEmb[data-pending="1"]{aspect-ratio:16/9;background:color-mix(in srgb,var(--muted) 10%,transparent)}
@@ -2636,8 +2640,13 @@ function loadMedia(el,on){
     v.src=el.dataset.src;
     /* preload=none 下必须显式 load() 才会真正发起请求，否则只有 src 属性不拉流 */
     try{v.load()}catch(e){}
+    /* 首次拉流提示：waiting 时显示"加载中"，playing/canplay 后消失 */
+    el.dataset.buffering='1';
+    ['playing','canplay'].forEach(function(ev){v.addEventListener(ev,function(){el.dataset.buffering='0'},{once:true})});
+    v.addEventListener('waiting',function(){el.dataset.buffering='1'});
     /* 同时只播一个：本视频开始播放时暂停其它正在播的 */
     v.addEventListener('play',function(){
+     el.dataset.buffering='0';
      document.querySelectorAll('#article video,#viewRead video').forEach(function(o){if(o!==v&&!o.paused){try{o.pause()}catch(e){}}});
     },{once:true})}}
   else{try{v.pause()}catch(e){}}
