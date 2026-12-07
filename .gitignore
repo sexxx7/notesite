@@ -5,3 +5,8 @@ tools/site.local.json
 Thumbs.db
 Desktop.ini
 *.log
+
+# 验证码密钥与运行产物不入仓库
+tools/captcha.key
+tools/__pycache__/
+*.pyc
